@@ -43,20 +43,26 @@
   </nav>
 
   <dialog id="swap-dialog">
-    <form id="swap-form">
-      <div class="dialog-heading">
-        <h2 id="swap-heading">Swap exercise</h2>
-        <button type="button" class="icon-button" data-action="close-dialog" aria-label="Close swap dialog"><span data-icon="x"></span></button>
-      </div>
-      <p id="swap-exercise" class="muted"></p>
-      <label for="swap-reason">Reason</label>
-      <textarea id="swap-reason" rows="3" maxlength="220" placeholder="e.g. Bench is taken or this bothers my shoulder" required></textarea>
-      <p id="swap-feedback" class="form-feedback" role="status"></p>
-      <div class="dialog-actions">
-        <button class="button primary" type="submit" value="once">Swap for this workout</button>
-        <button class="button secondary" type="submit" value="rule">Save as a permanent rule</button>
-      </div>
-    </form>
+    <div class="dialog-heading">
+      <h2 id="swap-heading">Swap exercise</h2>
+      <button type="button" class="icon-button" data-action="close-dialog" aria-label="Close swap dialog" autofocus><span data-icon="x"></span></button>
+    </div>
+    <p id="swap-exercise" class="muted"></p>
+    <ul id="swap-options" class="swap-options" aria-label="Available alternatives"></ul>
+    <p id="swap-empty" class="muted" hidden>No similar exercises match your available equipment and saved rules.</p>
+    <details id="swap-reason-panel" class="swap-reason-panel">
+      <summary>Add a reason for future workouts</summary>
+      <form id="swap-form">
+        <p class="muted">Send a one-time note with your next OpenAI workout, or save a rule in Profile &amp; Rules.</p>
+        <label for="swap-reason">Reason</label>
+        <textarea id="swap-reason" rows="2" maxlength="220" placeholder="e.g. Bench was taken, or I prefer a machine press" required></textarea>
+        <p id="swap-feedback" class="form-feedback" role="status"></p>
+        <div class="dialog-actions">
+          <button class="button primary" type="submit" value="next">Add to next AI workout</button>
+          <button class="button secondary" type="submit" value="rule">Save as a permanent rule</button>
+        </div>
+      </form>
+    </details>
   </dialog>
   <div id="toast" role="status" aria-live="polite"></div>
 </body>

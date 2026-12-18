@@ -47,6 +47,7 @@ let chart;
 let selectedExercise = '';
 let metric = 'weight';
 let swappingId = null;
+let swapOptions = [];
 let finishResult = '';
 let installPrompt;
 let toastTimer;
@@ -116,11 +117,11 @@ function exerciseCard(exercise) {
     ${actual.map((set, index) => `<div class="set-grid set-row${set.done ? ' done' : ''}" data-set="${index}">
       <span class="set-number">${String(index + 1).padStart(2, '0')}</span>
       <select data-field="weight" aria-label="${escapeHTML(plan.name)} set ${index + 1} weight in pounds">${weightOptions(plan.weight, set.weight)}</select>
-      <select data-field="reps" aria-label="${escapeHTML(plan.name)} set ${index + 1} reps">${options(Array.from({ length: 100 }, (_, item) => item + 1), set.reps)}</select>
+      <select data-field="reps" aria-label="${escapeHTML(plan.name)} set ${index + 1} reps">${options(Array.from({ length: Training.maxReps }, (_, item) => item + 1), set.reps)}</select>
       <label class="check-control"><input type="checkbox" data-field="done" aria-label="Mark ${escapeHTML(plan.name)} set ${index + 1} done"${set.done ? ' checked' : ''}><span class="check-visual">${icon('check')}</span></label>
       <button class="icon-button" type="button" data-action="remove-set" aria-label="Remove set ${index + 1}" ${actual.length === 1 ? 'disabled' : ''}>${icon('x')}</button>
     </div>`).join('')}
-    <button class="add-set" type="button" data-action="add-set" ${actual.length === 16 ? 'disabled' : ''}>${icon('plus')} Add set</button>
+    <button class="add-set" type="button" data-action="add-set" ${actual.length === Training.maxSets ? 'disabled' : ''}>${icon('plus')} Add set</button>
   </article>`;
 }
 
@@ -205,7 +206,22 @@ function renderProfile() {
       </form>
       ${state.rules.length ? `<ul class="rule-list">${state.rules.map((rule, index) => `<li><span>${escapeHTML(rule)}</span><button class="icon-button" type="button" data-action="remove-rule" data-index="${index}" aria-label="Remove rule ${index + 1}">${icon('x')}</button></li>`).join('')}</ul>` : '<p>No saved rules yet.</p>'}
     </section>
+    <section class="card page-card" id="next-workout-feedback" hidden></section>
   </div>`;
+  renderQueuedFeedback();
+}
+
+function renderQueuedFeedback() {
+  const section = byId('next-workout-feedback');
+  if (!section) return;
+  const queued = state.nextWorkoutFeedback;
+  section.hidden = !queued.length;
+  section.innerHTML = queued.length ? `<h2>Next AI workout</h2>
+    <p>These notes are sent with your next OpenAI workout request and cleared when the workout is saved.</p>
+    <ul class="rule-list">${queued.map(({ exercise, reason }, index) => `<li>
+      <span><strong>${escapeHTML(exercise)}</strong><br>${escapeHTML(reason)}</span>
+      <button class="icon-button" type="button" data-action="remove-feedback" data-index="${index}" aria-label="Remove note for ${escapeHTML(exercise)}" ${busy ? 'disabled' : ''}>${icon('x')}</button>
+    </li>`).join('')}</ul>` : '';
 }
 
 function renderSettings() {
@@ -231,7 +247,7 @@ function renderSettings() {
     <div class="stack">
       <section class="card page-card">
         <h2>Local backup</h2>
-        <p>Download your profile, rules, current workout, and history. Import a backup to restore them in this browser.</p>
+        <p>Download your profile, rules, pending notes, current workout, and history. Import a backup to restore them in this browser.</p>
         <div class="button-row">
           <button class="button secondary" type="button" data-action="export">${icon('download')} Export JSON</button>
           <button class="button secondary" type="button" data-action="import" ${busy ? 'disabled' : ''}>${icon('upload')} Import JSON</button>
@@ -346,8 +362,7 @@ function navigate() {
 
 function working(value) {
   busy = value;
-  document.querySelectorAll('[data-action="generate"], [data-action="swap"], [data-action="finish"], [data-action="import"]').forEach(button => { button.disabled = value; });
-  dialog.querySelectorAll('button[type="submit"]').forEach(button => { button.disabled = value; });
+  document.querySelectorAll('[data-action="generate"], [data-action="swap"], [data-action="finish"], [data-action="import"], [data-action="remove-feedback"]').forEach(button => { button.disabled = value; });
 }
 
 async function generate() {
@@ -365,7 +380,10 @@ async function generate() {
     const snapshot = state;
     const workout = snapshot.settings.demo ? Training.demoWorkout(snapshot) : await Training.requestAI(snapshot, apiKey());
     if (draft && JSON.stringify(draft) !== JSON.stringify(state.draft)) throw new Error('Your current workout changed while the request was running. Generate again when ready.');
-    if (commit({ ...state, draft: workout })) {
+    const nextWorkoutFeedback = snapshot.settings.demo ? state.nextWorkoutFeedback :
+      state.nextWorkoutFeedback.filter(note => !snapshot.nextWorkoutFeedback.includes(note));
+    if (commit({ ...state, draft: workout, nextWorkoutFeedback })) {
+      renderQueuedFeedback();
       finishResult = '';
       if (activeTab === 'workout') {
         renderWorkout();
@@ -418,46 +436,62 @@ function openSwap(card) {
   const exercise = state.draft?.exercises.find(item => item.id === card.dataset.exercise);
   if (!exercise || busy) return;
   swappingId = exercise.id;
+  swapOptions = Training.swapAlternatives(state, exercise.plan.name, state.draft.exercises.map(item => item.plan.name));
+  const list = byId('swap-options');
+  list.innerHTML = swapOptions.map(({ entry, match }, index) => `<li>
+    <button class="swap-choice" type="button" data-action="choose-swap" data-index="${index}">
+      <span><strong>${escapeHTML(entry.name)}</strong>
+      <small>${escapeHTML(match)}</small>
+      <small>${escapeHTML([...entry.requires, entry.sides].filter(Boolean).join(' · '))}</small></span>
+      ${icon('arrows')}
+    </button>
+  </li>`).join('');
+  list.hidden = !swapOptions.length;
+  byId('swap-empty').hidden = !!swapOptions.length;
   byId('swap-form').reset();
-  byId('swap-exercise').textContent = exercise.plan.name;
+  byId('swap-reason-panel').open = false;
+  byId('swap-exercise').textContent = `Alternatives for ${exercise.plan.name}`;
   byId('swap-feedback').textContent = '';
   dialog.showModal();
-  byId('swap-reason').focus();
+  dialog.scrollTop = 0;
+  list.scrollTop = 0;
 }
 
-async function submitSwap(event) {
+function chooseSwap(index) {
+  const exercise = state.draft?.exercises.find(item => item.id === swappingId);
+  const choice = swapOptions[index];
+  if (!exercise || !choice || busy || !dialog.open) return;
+  if (exercise.actual.some(Training.completed) && !confirm('Replace this exercise and discard its completed sets?')) return;
+  const replacement = Training.replacementExercise(state, exercise.plan, choice.entry);
+  if (changeExercise(exercise.id, () => replacement)) {
+    dialog.close();
+    renderWorkout();
+    document.querySelector(`[data-exercise="${CSS.escape(replacement.id)}"] [data-action="swap"]`)?.focus({ preventScroll: true });
+    notify(`Swapped in ${replacement.plan.name}.`);
+  }
+}
+
+function submitSwap(event) {
   event.preventDefault();
   const exercise = state.draft?.exercises.find(item => item.id === swappingId);
   if (!exercise || busy) return;
   const reason = byId('swap-reason').value.trim();
   const feedback = byId('swap-feedback');
-  if (!reason) { feedback.textContent = 'Enter a reason for the swap.'; return; }
-  if (event.submitter?.value === 'rule') {
-    try {
-      if (!addRule(`Avoid ${exercise.plan.name}. Reason: ${reason}`)) return;
-      dialog.close();
-      notify('Rule saved for future workouts.');
-    } catch (error) { feedback.textContent = error.message; }
-    return;
-  }
-  if (exercise.actual.some(Training.completed) && !confirm('Replace this exercise and its completed sets?')) return;
-  working(true);
-  feedback.textContent = 'Finding a replacement…';
-  const existing = state.draft.exercises.map(item => item.plan.name);
+  if (!reason) { feedback.textContent = 'Enter a reason.'; return; }
+  const name = exercise.plan.name;
   try {
-    const replacement = state.settings.demo ? Training.demoSwap(state, exercise.plan, existing, reason) :
-      await Training.requestAI(state, apiKey(), { exercise: exercise.plan, existing, reason });
-    if (changeExercise(exercise.id, () => replacement)) {
-      dialog.close();
-      renderWorkout();
-      notify(`Swapped in ${replacement.plan.name}.`);
+    if (event.submitter?.value === 'rule') {
+      if (!addRule(`Avoid ${name}. Reason: ${reason}`)) return;
+      notify('Rule saved for future workouts.');
     } else {
-      feedback.textContent = 'The replacement could not be saved.';
+      const remaining = state.nextWorkoutFeedback.filter(note => exerciseKey(note.exercise) !== exerciseKey(name));
+      if (remaining.length >= Training.feedbackLimit) throw new Error('Remove a pending note in Profile & Rules before adding another.');
+      if (!commit({ ...state, nextWorkoutFeedback: [...remaining, { exercise: name, reason }] })) return;
+      notify('Note saved for your next AI workout.');
     }
+    dialog.close();
   } catch (error) {
     feedback.textContent = error.message;
-  } finally {
-    working(false);
   }
 }
 
@@ -493,6 +527,7 @@ document.addEventListener('click', event => {
     case 'generate': generate(); break;
     case 'finish': finishWorkout(); break;
     case 'swap': openSwap(card); break;
+    case 'choose-swap': chooseSwap(Number(button.dataset.index)); break;
     case 'close-dialog': if (!busy) dialog.close(); break;
     case 'add-set':
       if (changeExercise(card.dataset.exercise, exercise => ({
@@ -508,6 +543,9 @@ document.addEventListener('click', event => {
     }
     case 'remove-rule':
       if (commit({ ...state, rules: state.rules.filter((_, index) => index !== Number(button.dataset.index)) })) renderProfile();
+      break;
+    case 'remove-feedback':
+      if (!busy && commit({ ...state, nextWorkoutFeedback: state.nextWorkoutFeedback.filter((_, index) => index !== Number(button.dataset.index)) })) renderQueuedFeedback();
       break;
     case 'show-key':
       keyVisible = !keyVisible;
