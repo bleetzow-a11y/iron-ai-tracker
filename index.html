@@ -27,6 +27,19 @@
         const reason = event.reason;
         report(reason && (reason.stack || reason.message) ? (reason.stack || reason.message) : String(reason));
       });
+      window.addEventListener('DOMContenterror', () => {});
+      window.addEventListener('DOMContentLoaded', async () => {
+        for (const file of ['./workouts.js', './app.js']) {
+          try {
+            const response = await fetch(file, { cache: 'no-store' });
+            if (!response.ok) throw new Error(file + ' returned HTTP ' + response.status);
+            new Function(await response.text());
+          } catch (error) {
+            report(file + ': ' + (error.stack || error.message || String(error)));
+            break;
+          }
+        }
+      });
     })();
   </script>
   <script defer src="./workouts.js"></script>
