@@ -246,7 +246,7 @@ function renderSettings() {
           <p class="field-help">Saved in this browser and sent directly to OpenAI in AI mode.</p>
         </div>
         <div class="field-grid">
-          <div><label for="model">Model</label><select id="model" name="model">${options(Training.models.map(model => [model, ({ 'gpt-5-mini': 'gpt-5-mini — balanced speed, cost & quality', 'gpt-4o-mini': 'gpt-4o-mini — fast, low cost', 'gpt-5-nano': 'gpt-5-nano — fastest, lowest cost', 'gpt-4.1': 'gpt-4.1 — higher quality, more capable' })[model]), settings.model)}</select></div>
+          <div><label for="model">Model</label><select id="model" name="model">${options(Training.models.map(model => [model, ({ 'gpt-5-mini': 'gpt-5-mini — balanced speed, cost & quality', 'gpt-4o-mini': 'gpt-4o-mini — fast, low cost', 'gpt-5-nano': 'gpt-5-nano — fastest, lowest cost', 'gpt-4.1': 'gpt-4.1 — higher quality, more capable' })[model]]), settings.model)}</select></div>
           <div><label for="increment">Weight increments</label><select id="increment" name="increment">${options([[2.5, '2.5 lb'], [5, '5 lb']], settings.increment)}</select></div>
         </div>
         <div><button class="button primary" type="submit">Save settings</button></div>
