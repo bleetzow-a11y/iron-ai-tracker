@@ -27,7 +27,6 @@
         const reason = event.reason;
         report(reason && (reason.stack || reason.message) ? (reason.stack || reason.message) : String(reason));
       });
-      window.addEventListener('DOMContenterror', () => {});
       window.addEventListener('DOMContentLoaded', async () => {
         for (const file of ['./workouts.js', './app.js']) {
           try {
