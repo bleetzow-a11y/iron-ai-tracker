@@ -187,3 +187,6 @@ dialog::backdrop{background:#070b08bc}
 .key-row{flex-wrap:nowrap}
 .key-row input{flex:1}
 .page-card .field-help{font-size:12px;margin:6px 0 0}
+
+.quick-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;padding:14px 18px;margin-top:14px;align-items:end}.quick-controls .field-help{grid-column:1/-1;margin:0}.split-help{grid-column:1/-1}.quick-controls strong,.split-help strong{color:var(--accent)}
+@media(max-width:390px){.quick-controls{grid-template-columns:1fr}}
