@@ -135,6 +135,11 @@ function renderWorkout() {
       <button class="button primary" type="button" data-action="generate" ${busy ? 'disabled' : ''}>${icon('bolt')} ${busy ? 'Generating…' : finishResult ? 'Generate next workout' : 'Generate workout'} ${icon('arrow')}</button>
     </div>
   </div>
+  <div class="card quick-controls">
+    <div><label for="quick-split">Training split</label><select id="quick-split">${options(Object.keys(Training.splits), state.profile.split)}</select></div>
+    <div><label for="quick-variety">Variety mode</label><select id="quick-variety">${options(['Structured Progression', 'High Variety'], state.profile.varietyMode)}</select></div>
+    <p class="field-help">Next session: <strong>${escapeHTML(Training.currentSplitDay(state.profile))}</strong> · Rotation advances when you log a workout.</p>
+  </div>
   <div class="session-layout">
     <div>
       ${workout ? `<div class="session-heading">
@@ -192,6 +197,9 @@ function renderProfile() {
           <div><label for="goal">Goal</label><select id="goal" name="goal">${options(Training.goals, profile.goal)}</select></div>
           <div><label for="days">Days per week</label><select id="days" name="days">${options([1, 2, 3, 4, 5, 6, 7], profile.days)}</select></div>
           <div><label for="minutes">Session length (min)</label><input id="minutes" name="minutes" type="number" min="15" max="120" required value="${profile.minutes}"></div>
+          <div><label for="training-split">Training split</label><select id="training-split" name="split">${options(Object.keys(Training.splits), profile.split)}</select></div>
+          <div><label for="variety-mode">Variety mode</label><select id="variety-mode" name="varietyMode">${options(['Structured Progression', 'High Variety'], profile.varietyMode)}</select></div>
+          <p class="field-help split-help">Next workout in rotation: <strong>${escapeHTML(Training.currentSplitDay(profile))}</strong>. The rotation advances after a workout is logged.</p>
         </div>
         <p class="field-label">Available equipment</p>
         <div class="field-checks">${Training.equipment.map(item => `<label><input type="checkbox" name="equipment" value="${item}" ${profile.equipment.includes(item) ? 'checked' : ''}>${item}</label>`).join('')}</div>
@@ -238,7 +246,7 @@ function renderSettings() {
           <p class="field-help">Saved in this browser and sent directly to OpenAI in AI mode.</p>
         </div>
         <div class="field-grid">
-          <div><label for="model">Model</label><select id="model" name="model">${options(Training.models, settings.model)}</select></div>
+          <div><label for="model">Model</label><select id="model" name="model">${options(Training.models.map(model => [model, ({ 'gpt-5-mini': 'gpt-5-mini — balanced speed, cost & quality', 'gpt-4o-mini': 'gpt-4o-mini — fast, low cost', 'gpt-5-nano': 'gpt-5-nano — fastest, lowest cost', 'gpt-4.1': 'gpt-4.1 — higher quality, more capable' })[model]), settings.model)}</select></div>
           <div><label for="increment">Weight increments</label><select id="increment" name="increment">${options([[2.5, '2.5 lb'], [5, '5 lb']], settings.increment)}</select></div>
         </div>
         <div><button class="button primary" type="submit">Save settings</button></div>
@@ -411,7 +419,7 @@ function finishWorkout() {
     return;
   }
   const logged = { ...workout, exercises, date: new Date().toISOString() };
-  if (commit({ ...state, history: [logged, ...state.history], draft: null })) {
+  if (commit({ ...state, profile: { ...state.profile, splitIndex: Training.nextSplitIndex(state.profile) }, history: [logged, ...state.history], draft: null })) {
     finishResult = workout.title;
     renderWorkout();
     notify('Workout logged.');
@@ -584,6 +592,14 @@ document.addEventListener('change', event => {
     } else if (field === 'done') control.checked = previous.done;
     else control.value = previous[field];
   }
+  if (control.id === 'quick-split' || control.id === 'quick-variety') {
+    const profile = { ...state.profile,
+      split: control.id === 'quick-split' ? control.value : state.profile.split,
+      splitIndex: control.id === 'quick-split' && control.value !== state.profile.split ? 0 : state.profile.splitIndex,
+      varietyMode: control.id === 'quick-variety' ? control.value : state.profile.varietyMode
+    };
+    if (commit({ ...state, profile })) renderWorkout();
+  }
   if (control.id === 'chart-exercise') { selectedExercise = control.value; renderChart(); }
   if (control.id === 'chart-metric') { metric = control.value; renderChart(); }
   if (control.id === 'import-file') {
@@ -605,7 +621,9 @@ document.addEventListener('submit', event => {
   if (form.id === 'profile-form') {
     const profile = {
       level: values.get('level'), goal: values.get('goal'), days: Number(values.get('days')),
-      minutes: Number(values.get('minutes')), equipment: values.getAll('equipment')
+      minutes: Number(values.get('minutes')), equipment: values.getAll('equipment'),
+      split: values.get('split'), splitIndex: values.get('split') === state.profile.split ? state.profile.splitIndex : 0,
+      varietyMode: values.get('varietyMode')
     };
     if (!profile.equipment.length) { notify('Select your available equipment. Bodyweight works without gear.'); return; }
     if (commit({ ...state, profile })) notify('Training preferences saved.');
