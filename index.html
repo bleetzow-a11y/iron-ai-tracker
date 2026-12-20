@@ -21,7 +21,7 @@
       };
       window.addEventListener('error', event => {
         const target = event.target;
-        report(event.message || (target && target.src ? 'Could not load script: ' + target.src : 'A page resource failed to load.'));
+        report((event.message || (target && target.src ? 'Could not load script: ' + target.src : 'A page resource failed to load.')) + (event.filename ? '\\nFile: ' + event.filename + '\\nLine: ' + event.lineno + ', column: ' + event.colno : ''));
       }, true);
       window.addEventListener('unhandledrejection', event => {
         const reason = event.reason;
