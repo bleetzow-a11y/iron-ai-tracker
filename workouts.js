@@ -226,16 +226,31 @@ const Training = (() => {
     const available = availableExercises(state);
     if (!available.length) throw new Error('No demo exercises match your equipment and rules. Update your profile or use AI mode.');
     const histories = state.history.length;
-    const order = histories % 2 ? ['hinge', 'chest', 'back', 'squat', 'core'] : ['chest', 'squat', 'back', 'hinge', 'core'];
-    order.push('shoulders', 'arms', 'calf');
+    const day = currentSplitDay(state.profile);
+    const dayGroups = {
+      'Push': ['chest', 'shoulders', 'arms'],
+      'Pull': ['back', 'arms'],
+      'Legs': ['squat', 'hinge', 'calf', 'core'],
+      'Upper': ['chest', 'back', 'shoulders', 'arms'],
+      'Lower': ['squat', 'hinge', 'calf', 'core'],
+      'Chest': ['chest'],
+      'Back': ['back'],
+      'Shoulders': ['shoulders'],
+      'Arms': ['arms'],
+      'Core': ['core'],
+      'Full Body': histories % 2 ? ['hinge', 'chest', 'back', 'squat', 'core', 'shoulders', 'arms', 'calf'] :
+        ['chest', 'squat', 'back', 'hinge', 'core', 'shoulders', 'arms', 'calf']
+    };
+    const order = dayGroups[day] ?? dayGroups['Full Body'];
     const count = state.profile.minutes < 25 ? 2 : state.profile.minutes < 55 ? 3 : 4;
     const selected = order.flatMap(group => {
       const candidates = available.filter(entry => patterns[entry.pattern][0] === group);
       const preferred = candidates.find(entry => rulePreferences(state.rules).some(rule => rule.prefer && matchesMovement(entry, rule.prefer)));
       return candidates.length ? [preferred ?? candidates[Math.floor(histories / 2) % candidates.length]] : [];
     }).slice(0, count);
+    if (!selected.length) throw new Error(`No demo exercises match the ${day} workout and your equipment/rules. Update your profile or use AI mode.`);
     return workoutFromPlan({
-      title: selected.length === 1 ? 'Focused Strength' : histories % 2 ? 'Full Body · Session B' : 'Full Body · Session A',
+      title: `${day} · ${state.profile.goal}`,
       duration: Math.min(state.profile.minutes, selected.length * 15),
       exercises: selected.map(entry => demoExercise(entry, state))
     });
