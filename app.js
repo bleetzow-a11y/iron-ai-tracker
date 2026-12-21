@@ -137,8 +137,9 @@ function renderWorkout() {
   </div>
   <div class="card quick-controls">
     <div><label for="quick-split">Training split</label><select id="quick-split">${options(Object.keys(Training.splits), state.profile.split)}</select></div>
+    <div><label for="quick-split-day">Next workout in split</label><select id="quick-split-day">${options(Training.splitDays(state.profile.split), Training.currentSplitDay(state.profile))}</select></div>
     <div><label for="quick-variety">Variety mode</label><select id="quick-variety">${options(['Structured Progression', 'High Variety'], state.profile.varietyMode)}</select></div>
-    <p class="field-help">Next session: <strong>${escapeHTML(Training.currentSplitDay(state.profile))}</strong> · Rotation advances when you log a workout.</p>
+    <p class="field-help">The workout selection advances automatically when you log a session. You can also choose a different day here before generating your next workout.</p>
   </div>
   <div class="session-layout">
     <div>
@@ -592,10 +593,14 @@ document.addEventListener('change', event => {
     } else if (field === 'done') control.checked = previous.done;
     else control.value = previous[field];
   }
-  if (control.id === 'quick-split' || control.id === 'quick-variety') {
+  if (control.id === 'quick-split' || control.id === 'quick-split-day' || control.id === 'quick-variety') {
+    const split = control.id === 'quick-split' ? control.value : state.profile.split;
+    const splitDays = Training.splitDays(split);
+    const selectedDay = control.id === 'quick-split-day' ? control.value : splitDays[0];
     const profile = { ...state.profile,
-      split: control.id === 'quick-split' ? control.value : state.profile.split,
-      splitIndex: control.id === 'quick-split' && control.value !== state.profile.split ? 0 : state.profile.splitIndex,
+      split,
+      splitIndex: control.id === 'quick-split-day' ? Math.max(0, splitDays.indexOf(selectedDay)) :
+        control.id === 'quick-split' && split !== state.profile.split ? 0 : state.profile.splitIndex,
       varietyMode: control.id === 'quick-variety' ? control.value : state.profile.varietyMode
     };
     if (commit({ ...state, profile })) renderWorkout();
