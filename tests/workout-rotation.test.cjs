@@ -46,7 +46,7 @@ function modelResponse(names) {
     async json() {
       return { choices: [{
         finish_reason: 'stop',
-        message: { content: JSON.stringify({ title: 'Full Body', duration: 45, exercises: names.map(plan) }) }
+        message: { content: JSON.stringify({ title: 'Full Body', exercises: names.map(plan) }) }
       }] };
     }
   };
@@ -59,7 +59,7 @@ test('Full Body keeps two or three rotating anchors and four or five fresh acces
   const state = profile(engine);
   const workout = engine.demoWorkout(state);
   const names = namesOf(workout);
-  assert.equal(names.length, 7);
+  assert.equal(names.length, 8);
   assert.equal(names.filter(name => anchors.includes(name)).length, 3);
   assert.ok(names.includes('Dumbbell Squat'), 'prioritize the least recently performed anchor');
   assert.ok(names.every(name => !recentAccessories.includes(name)), 'exclude accessories and aliases from both prior workouts');
@@ -68,35 +68,50 @@ test('Full Body keeps two or three rotating anchors and four or five fresh acces
   state.history.unshift(loggedWorkout('20', names));
   assert.ok(namesOf(engine.demoWorkout(state)).includes(restedAnchor));
 
-  for (const [minutes, coreCount, accessoryCount] of [[35, 2, 4], [60, 3, 5]]) {
+  for (const [exerciseCount, coreCount, accessoryCount] of [[6, 2, 4], [7, 3, 4], [8, 3, 5]]) {
     const updated = profile(engine);
-    updated.profile.minutes = minutes;
+    updated.exerciseCount = exerciseCount;
     const longerOrShorter = namesOf(engine.demoWorkout(updated));
     assert.equal(longerOrShorter.filter(name => anchors.includes(name)).length, coreCount);
     assert.equal(longerOrShorter.filter(name => !anchors.includes(name)).length, accessoryCount);
   }
+  const twoAnchors = engine.defaultState();
+  const named = ['Dumbbell Bench Press', 'Goblet Squat'];
+  twoAnchors.rules = [`Progression lifts: ${named.join(', ')}`];
+  const twoAnchorsWorkout = namesOf(engine.demoWorkout(twoAnchors));
+  assert.equal(twoAnchorsWorkout.length, 8);
+  assert.equal(twoAnchorsWorkout.filter(name => named.includes(name)).length, 2);
 });
 
-test('a saved count of eight overrides the session length, with or without anchors', () => {
+test('the workout picker defaults to eight and takes precedence over legacy count and time rules', () => {
   const engine = training();
   const state = profile(engine);
-  state.rules.push('Exercise count: 8');
-  let names = namesOf(engine.demoWorkout(state));
-  assert.equal(state.profile.minutes, 45);
+  delete state.exerciseCount;
+  state.profile.minutes = 20;
+  state.rules.push('Exercise count: 3');
+  const migrated = engine.readState(state);
+  const workout = engine.demoWorkout(migrated);
+  const names = namesOf(workout);
+  assert.equal(migrated.exerciseCount, 8);
+  assert.equal('minutes' in migrated.profile, false);
+  assert.equal(migrated.history[0].duration, 45);
+  assert.equal('duration' in workout, false);
+  assert.equal(workout.source, 'demo');
   assert.equal(names.length, 8);
   assert.equal(names.filter(name => anchors.includes(name)).length, 3);
   assert.ok(names.every(name => !recentAccessories.includes(name)));
-  assert.ok(names.every(name => engine.swapAlternatives(state, name, names).length > 0));
+  assert.ok(names.every(name => engine.swapAlternatives(migrated, name, names).length > 0));
 
   const withoutAnchors = engine.defaultState();
-  assert.equal(namesOf(engine.demoWorkout(withoutAnchors)).length, 3);
-  for (const rule of ['Include 8 exercises in every workout.', '8 excercises per session', 'Use a minimum of eight exercises.']) {
-    withoutAnchors.rules = [rule];
-    names = namesOf(engine.demoWorkout(withoutAnchors));
-    assert.equal(names.length, 8, rule);
+  assert.equal(namesOf(engine.demoWorkout(withoutAnchors)).length, 8);
+  for (const exerciseCount of [1, 3, 5]) {
+    migrated.exerciseCount = exerciseCount;
+    migrated.draft = engine.demoWorkout(migrated);
+    const saved = engine.readState(JSON.parse(JSON.stringify(migrated)));
+    assert.equal(saved.exerciseCount, exerciseCount);
+    assert.equal(saved.draft.exercises.length, exerciseCount);
+    assert.equal(saved.draft.source, 'demo');
   }
-  withoutAnchors.rules = ['Use up to eight exercises.', 'Avoid 8 exercises that aggravate my shoulder.'];
-  assert.equal(namesOf(engine.demoWorkout(withoutAnchors)).length, 3);
 });
 
 test('invalid JSON and a three-exercise AI plan recover with all eight saved exercises', async () => {
@@ -117,10 +132,9 @@ test('invalid JSON and a three-exercise AI plan recover with all eight saved exe
     return modelResponse(requests.length === 2 ? proposed.slice(0, 3) : proposed);
   });
   const state = profile(engine);
-  state.rules.push('Always include exactly 8 exercises per workout.');
   const recovered = await engine.requestAI(state, 'test-key');
-  assert.equal(recovered.usedLocalFallback, true);
-  assert.equal(recovered.workout.exercises.length, 8);
+  assert.equal(recovered.source, 'local-fallback');
+  assert.equal(recovered.exercises.length, 8);
   assert.equal(requests.length, 2);
   assert.equal(requests[0].target_exercise_count, 8);
   assert.equal(requests[0].target_core_count, 3);
@@ -128,8 +142,8 @@ test('invalid JSON and a three-exercise AI plan recover with all eight saved exe
   assert.match(requests[1].previous_selection_issue, /valid workout JSON/);
 
   const next = await engine.requestAI(state, 'test-key');
-  assert.equal(next.usedLocalFallback, false);
-  assert.equal(next.workout.exercises.length, 8);
+  assert.equal(next.source, 'ai');
+  assert.equal(next.exercises.length, 8);
   assert.equal(requests.length, 3);
 });
 
@@ -137,9 +151,8 @@ test('an explicit count reports a constraint conflict instead of saving a shorte
   const engine = training(() => assert.fail('an infeasible count should not call OpenAI'));
   const state = engine.defaultState();
   state.profile = { ...state.profile, equipment: ['Machines'], split: 'Upper/Lower', splitIndex: 1 };
-  state.rules = ['Exercise count: 8'];
-  assert.throws(() => engine.demoWorkout(state), /rule calls for 8 exercises.*too few eligible options/);
-  await assert.rejects(engine.requestAI(state, 'test-key'), /rule calls for 8 exercises.*too few eligible options/);
+  assert.throws(() => engine.demoWorkout(state), /selected 8-exercise.*too few eligible options/);
+  await assert.rejects(engine.requestAI(state, 'test-key'), /selected 8-exercise.*too few eligible options/);
 });
 
 test('AI receives compact anchor history and retries a workout that repeats an accessory', async () => {
@@ -158,8 +171,8 @@ test('AI receives compact anchor history and retries a workout that repeats an a
   const state = profile(engine);
   const valid = namesOf(engine.demoWorkout(state));
   const result = await engine.requestAI(state, 'test-key');
-  assert.equal(result.usedLocalFallback, false);
-  assert.deepEqual(namesOf(result.workout), valid);
+  assert.equal(result.source, 'ai');
+  assert.deepEqual(namesOf(result), valid);
   assert.equal(requests.length, 2);
   const { context, instructions } = requests[0];
   assert.deepEqual(Object.keys(context.core_lift_history), anchors);
@@ -169,12 +182,14 @@ test('AI receives compact anchor history and retries a workout that repeats an a
   ]);
   assert.deepEqual(context.last_workout_accessories_to_avoid, recentAccessories);
   assert.equal(context.target_core_count, 3);
-  assert.equal(context.target_accessory_count, 4);
+  assert.equal(context.target_accessory_count, 5);
   assert.equal(context.exercise_pool.core.length, 3);
   assert.deepEqual([...context.exercise_pool.core, ...context.suggested_accessories], valid);
   assert.ok(Object.values(context.exercise_pool.accessories).flat().every(name => !recentAccessories.includes(name) && !anchors.includes(name)));
   assert.ok(!JSON.stringify(context).includes('Private session comments'));
   assert.equal('recent' in context, false);
+  assert.equal('minutes' in context.profile, false);
+  assert.doesNotMatch(instructions, /session length|duration/);
   assert.match(instructions, /per dumbbell/);
   assert.match(requests[1].context.previous_selection_issue, /approved, fresh accessory names/);
 });
@@ -208,8 +223,8 @@ test('two off-list AI plans recover with the validated local selection and prese
   assert.ok(biceps.findIndex(({ entry }) => entry.name === 'Cable Curl') > biceps.findIndex(({ entry }) => entry.name === 'Dumbbell Hammer Curl'));
   const recovered = await engine.requestAI(state, 'test-key');
   assert.equal(requests, 2);
-  assert.equal(recovered.usedLocalFallback, true);
-  assert.deepEqual(namesOf(recovered.workout), names);
+  assert.equal(recovered.source, 'local-fallback');
+  assert.deepEqual(namesOf(recovered), names);
   assert.equal(state.nextWorkoutFeedback[0], queued);
 });
 

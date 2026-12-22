@@ -9,12 +9,10 @@ const iconPaths = {
   user: '<circle cx="12" cy="8" r="3.5"/><path d="M4.5 20v-1.5a4 4 0 0 1 4-4h7a4 4 0 0 1 4 4V20"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M10 2h4l.8 2.7 2.4 1.4 2.7-.7 2 3.5-1.9 2v2.8l1.9 2-2 3.5-2.7-.7-2.4 1.4L14 22h-4l-.8-2.1-2.4-1.4-2.7.7-2-3.5 1.9-2v-2.8l-1.9-2 2-3.5 2.7.7 2.4-1.4z"/>',
   bolt: '<path d="m13 2-9 12h7l-1 8 10-12h-7l1-8z"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   arrows: '<path d="M3 7h17m-4-4 4 4-4 4m5 6H4m4-4-4 4 4 4"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   x: '<path d="m6 6 12 12M18 6 6 18"/>',
-  arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   note: '<path d="M5 3h11l3 3v15H5zM8 10h8m-8 4h8m-8 4h5"/>',
   download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',
@@ -30,6 +28,12 @@ const options = (choices, selected) => choices.map(choice => {
 const pretty = value => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
 const dayLabel = date => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(date));
 const exerciseKey = name => Training.normalize(name);
+const workoutCounts = Array.from({ length: Training.maxExercises }, (_, index) => index + 1);
+const workoutSourceMessages = {
+  ai: 'AI-generated workout.',
+  'local-fallback': 'Workout generated locally after an AI issue.',
+  demo: 'Workout generated locally in Demo Mode.'
+};
 let state = Training.defaultState();
 let storageError;
 let hasStoredState = false;
@@ -126,14 +130,25 @@ function exerciseCard(exercise) {
   </article>`;
 }
 
+function generationControls(id, label) {
+  return `<div class="generation-controls">
+    <div class="generation-count">
+      <label for="${id}">Exercises</label>
+      <select id="${id}" data-workout-count ${busy ? 'disabled' : ''}>${options(workoutCounts, state.exerciseCount)}</select>
+    </div>
+    <button class="button primary" type="button" data-action="generate" ${busy ? 'disabled' : ''}>${icon('bolt')} ${busy ? 'Generating…' : label}</button>
+  </div>`;
+}
+
 function renderWorkout() {
   const workout = state.draft;
+  const sourceMessage = workoutSourceMessages[workout?.source];
   byId('workout').innerHTML = `<div class="hero">
     <div class="hero-copy">
       <div class="eyebrow">${icon('bolt')} Strength training</div>
       <h1>Workout<br><span>Tracker</span></h1>
       <p>Plan your session, log your sets, and see how your strength changes over time.</p>
-      <button class="button primary" type="button" data-action="generate" ${busy ? 'disabled' : ''}>${icon('bolt')} ${busy ? 'Generating…' : finishResult ? 'Generate next workout' : 'Generate workout'} ${icon('arrow')}</button>
+      ${generationControls('workout-count', finishResult ? 'Generate next workout' : 'Generate workout')}
     </div>
   </div>
   <div class="card quick-controls">
@@ -145,14 +160,14 @@ function renderWorkout() {
   <div class="session-layout">
     <div>
       ${workout ? `<div class="session-heading">
-        <div><h2 class="section-title">${escapeHTML(workout.title)}</h2><p class="muted">Current workout</p></div>
-        <span class="tag">${icon('clock')} ${workout.duration} min</span>
+        <div><h2 class="section-title">${escapeHTML(workout.title)}</h2>
+        ${sourceMessage ? `<p class="generation-source">${sourceMessage}</p>` : '<p class="muted">Current workout</p>'}</div>
       </div>
       ${workout.exercises.map(exerciseCard).join('')}` :
       `<div class="card ${finishResult ? 'finish-result' : 'empty'}">
         <h2 class="section-title">${finishResult ? 'Workout logged' : 'Start a session'}</h2>
         <p class="muted">${finishResult ? escapeHTML(finishResult) + ' is saved in History.' : 'Generate a workout using your profile, equipment, and rules.'}</p>
-        <button class="button primary" type="button" data-action="generate" ${busy ? 'disabled' : ''}>${icon('bolt')} ${busy ? 'Generating…' : 'Generate Next Workout'}</button>
+        ${generationControls('next-workout-count', 'Generate next workout')}
       </div>`}
     </div>
     <aside class="sidebar" aria-label="Session information">
@@ -163,7 +178,6 @@ function renderWorkout() {
         <div class="stats">
           <div class="stat"><strong>${workout.exercises.length}</strong><span>Exercises</span></div>
           <div class="stat"><strong id="total-sets"></strong><span>Total sets</span></div>
-          <div class="stat"><strong>${workout.duration}m</strong><span>Est. time</span></div>
         </div>
       </section>
       <section class="card notes">
@@ -198,7 +212,6 @@ function renderProfile() {
           <div><label for="level">Experience</label><select id="level" name="level">${options(Training.levels, profile.level)}</select></div>
           <div><label for="goal">Goal</label><select id="goal" name="goal">${options(Training.goals, profile.goal)}</select></div>
           <div><label for="days">Days per week</label><select id="days" name="days">${options([1, 2, 3, 4, 5, 6, 7], profile.days)}</select></div>
-          <div><label for="minutes">Session length (min)</label><input id="minutes" name="minutes" type="number" min="15" max="120" required value="${profile.minutes}"></div>
           <div><label for="training-split">Training split</label><select id="training-split" name="split">${options(Object.keys(Training.splits), profile.split)}</select></div>
           <div><label for="variety-mode">Variety mode</label><select id="variety-mode" name="varietyMode">${options(['Structured Progression', 'High Variety'], profile.varietyMode)}</select></div>
           <p class="field-help split-help">Next workout in rotation: <strong>${escapeHTML(Training.currentSplitDay(profile))}</strong>. The rotation advances after a workout is logged.</p>
@@ -211,7 +224,7 @@ function renderProfile() {
     </section>
     <section class="card page-card">
       <h2>Rules &amp; substitutions</h2>
-      <p>Track lifts with a rule like <strong>Progression lifts: Dumbbell Bench Press, Leg Press</strong>. Set an exact workout size with <strong>Exercise count: 8</strong>.</p>
+      <p>Track lifts with a rule like <strong>Progression lifts: Dumbbell Bench Press, Leg Press</strong>.</p>
       <form id="rule-form" class="rule-form">
         <div><label for="rule-input">Add a rule</label><textarea id="rule-input" required maxlength="330" rows="2" placeholder="Avoid overhead press, or replace barbell squats with goblet squats."></textarea></div>
         <div><button class="button secondary" type="submit">${icon('plus')} Add rule</button></div>
@@ -374,7 +387,7 @@ function navigate() {
 
 function working(value) {
   busy = value;
-  document.querySelectorAll('[data-action="generate"], [data-action="swap"], [data-action="finish"], [data-action="import"], [data-action="remove-feedback"]').forEach(button => { button.disabled = value; });
+  document.querySelectorAll('[data-workout-count], [data-action="generate"], [data-action="swap"], [data-action="finish"], [data-action="import"], [data-action="remove-feedback"]').forEach(control => { control.disabled = value; });
 }
 
 async function generate() {
@@ -390,11 +403,11 @@ async function generate() {
   buttons.forEach(button => { button.textContent = 'Generating…'; });
   try {
     const snapshot = state;
-    const { workout, usedLocalFallback } = snapshot.settings.demo ? { workout: Training.demoWorkout(snapshot) } :
+    const workout = snapshot.settings.demo ? Training.demoWorkout(snapshot) :
       await Training.requestAI(snapshot, apiKey());
     if (draft && JSON.stringify(draft) !== JSON.stringify(state.draft)) throw new Error('Your current workout changed while the request was running. Generate again when ready.');
-    const nextWorkoutFeedback = snapshot.settings.demo || usedLocalFallback ? state.nextWorkoutFeedback :
-      state.nextWorkoutFeedback.filter(note => !snapshot.nextWorkoutFeedback.includes(note));
+    const nextWorkoutFeedback = workout.source === 'ai' ?
+      state.nextWorkoutFeedback.filter(note => !snapshot.nextWorkoutFeedback.includes(note)) : state.nextWorkoutFeedback;
     if (commit({ ...state, draft: workout, nextWorkoutFeedback })) {
       renderQueuedFeedback();
       finishResult = '';
@@ -402,8 +415,8 @@ async function generate() {
         renderWorkout();
         byId('workout').querySelector('.session-heading')?.scrollIntoView({ block: 'nearest' });
       }
-      notify(usedLocalFallback ? 'The AI returned an invalid plan, so the app generated a local workout.' +
-        (nextWorkoutFeedback.length ? ' Your AI notes are still queued.' : '') : 'Workout generated.');
+      notify(workoutSourceMessages[workout.source] +
+        (workout.source === 'local-fallback' && nextWorkoutFeedback.length ? ' Your AI notes are still queued.' : ''));
     }
   } catch (error) {
     notify(error.message);
@@ -582,6 +595,12 @@ document.addEventListener('click', event => {
 
 document.addEventListener('change', event => {
   const control = event.target;
+  if (control.hasAttribute('data-workout-count')) {
+    const exerciseCount = Number(control.value);
+    if (!busy && workoutCounts.includes(exerciseCount)) commit({ ...state, exerciseCount });
+    document.querySelectorAll('[data-workout-count]').forEach(select => { select.value = state.exerciseCount; });
+    return;
+  }
   if (control.dataset.field) {
     const card = control.closest('[data-exercise]');
     const row = control.closest('[data-set]');
@@ -631,7 +650,7 @@ document.addEventListener('submit', event => {
   if (form.id === 'profile-form') {
     const profile = {
       level: values.get('level'), goal: values.get('goal'), days: Number(values.get('days')),
-      minutes: Number(values.get('minutes')), equipment: values.getAll('equipment'),
+      equipment: values.getAll('equipment'),
       split: values.get('split'), splitIndex: values.get('split') === state.profile.split ? state.profile.splitIndex : 0,
       varietyMode: values.get('varietyMode')
     };

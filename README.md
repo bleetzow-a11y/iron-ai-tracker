@@ -14,7 +14,7 @@ To develop locally, run `python3 -m http.server 8000` from the project directory
 
 ## Track a session
 
-- **Workout** starts with a demo session. Change the weight and reps for each set, check off completed sets, and log the workout. Only checked sets count toward progress. Weight is in pounds and dumbbell weight is per dumbbell. A value of 0 represents no added load.
+- **Workout** starts with a demo session. Use **Exercises** beside **Generate** to choose the exact count, which defaults to eight. Change the weight and reps for each set, check off completed sets, and log the workout. Only checked sets count toward progress. Weight is in pounds and dumbbell weight is per dumbbell. A value of 0 represents no added load.
 - **Swap** on any exercise to choose a replacement from the local catalog. The list matches your equipment and recognized rules and offers unused alternatives that train the same primary muscle, with close movement matches first. If you’ve logged the replacement before, the swap uses the completed set count from your most recent session with that exercise and the weight and reps from its heaviest set. A first-time replacement keeps the original plan’s sets and reps and uses its own starting load. For one-sided movements, reps are per side.
 - **History** charts max load, estimated one-rep max (Epley), or set volume for an exercise. You can also expand a session to review its completed sets and notes.
 - **Profile & Rules** saves your experience, goal, schedule, available equipment, and constraints. Demo Mode recognizes common avoid rules and substitutions such as “Replace barbell squats with goblet squats” for exercises in its local catalog. Review generated plans against your preferences and constraints.
@@ -22,9 +22,9 @@ To develop locally, run `python3 -m http.server 8000` from the project directory
 
 ## Progression and exercise variety
 
-In **Profile & Rules**, add a rule such as `Progression lifts: Dumbbell Bench Press, Lat Pulldown, Dumbbell Curl, Dumbbell Squat` and list your own lifts by name. With at least two eligible anchors, Full Body workouts rotate two or three of them and add four or five accessories. Accessories from the last two logged workouts are excluded from generation. **Structured Progression** favors familiar movement patterns, while **High Variety** favors changing patterns.
+In **Profile & Rules**, add a rule such as `Progression lifts: Dumbbell Bench Press, Lat Pulldown, Dumbbell Curl, Dumbbell Squat` and list your own lifts by name. Full Body workouts of six to eight exercises with eligible anchors rotate two or three of them and fill the remaining slots with fresh accessories. Accessories from the last two logged workouts are excluded from generation. **Structured Progression** favors familiar movement patterns, while **High Variety** favors changing patterns.
 
-A rule such as `Exercise count: 8` or “Include 8 exercises in every workout” sets the workout size in AI and Demo mode. An eight-exercise Full Body workout using the anchor rotation needs three eligible core lifts and five fresh accessories. If the selected equipment, split, and rotation cannot fill the requested count, the app reports the conflict.
+The **Exercises** picker sets the workout size in AI and Demo Mode. An eight-exercise Full Body workout typically uses three eligible core lifts and five fresh accessories. When two core lifts are available, it uses six fresh accessories to reach eight. If the selected equipment, split, and rotation cannot fill the requested count, the app reports the conflict.
 
 Workouts and swaps use dumbbells, bodyweight, and approved machines (pec deck, lat pulldown, seated or chest-supported row, leg press, leg extension, and incline chest press). Cables are limited to abs, triceps, and biceps. Select the equipment you have under **Profile & Rules**. New workouts leave at least one unused swap for the same primary muscle, and dumbbell weights are marked **per DB**. If there are too few distinct exercises to meet the rotation and swap rules, generation reports the conflict.
 
@@ -34,7 +34,7 @@ To use OpenAI, add your API key under **Settings**, choose a model, turn off **D
 
 Workout requests send your profile, rules, the last two recorded performances of each named core lift (date, heaviest weight, reps, and whether the target was met), and just the accessory names from the last two workouts. They also send the core and accessory counts and approved exercise options. Local swaps work in either mode without an API request. To send context with the next AI-generated workout, use **Add a reason for future workouts** in the swap dialog. Your next-workout note stays queued through offline sessions and failed requests. Review or remove it under **Profile & Rules**. Full workout logs and session notes stay in localStorage.
 
-If OpenAI returns two invalid plans, the app generates a local workout that meets the same exercise rotation, equipment, and swap requirements. The local planner applies recognized profile rules and keeps one-time notes queued for the next AI workout.
+The workout header shows whether AI or the local planner generated the workout. If OpenAI returns two invalid plans, the app generates a local workout with the selected exercise count and the same rotation, equipment, and swap requirements. The local planner applies recognized profile rules and keeps one-time notes queued for the next AI workout.
 
 After the service worker caches the app, Demo Mode, set logging, progress charts, saved preferences, and backups work offline. The app loads Chart.js from the CDN and includes the same version in its offline cache. Your records are specific to the browser profile and site origin. Export a backup before clearing site data or switching devices.
 
