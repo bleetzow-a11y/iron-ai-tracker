@@ -204,11 +204,13 @@ function renderProfile() {
         </div>
         <p class="field-label">Available equipment</p>
         <div class="field-checks">${Training.equipment.map(item => `<label><input type="checkbox" name="equipment" value="${item}" ${profile.equipment.includes(item) ? 'checked' : ''}>${item}</label>`).join('')}</div>
+        <p class="field-help">Machines includes pec deck, lat pulldown, seated row, leg press, leg extension, and incline chest press. Cable work favors abs, triceps, and biceps.</p>
         <button type="submit" class="button primary">Save preferences</button>
       </form>
     </section>
     <section class="card page-card">
       <h2>Rules &amp; substitutions</h2>
+      <p>For lifts you want to track and repeat, add a rule like <strong>Progression lifts: Dumbbell Bench Press, Leg Press</strong>.</p>
       <form id="rule-form" class="rule-form">
         <div><label for="rule-input">Add a rule</label><textarea id="rule-input" required maxlength="330" rows="2" placeholder="Avoid overhead press, or replace barbell squats with goblet squats."></textarea></div>
         <div><button class="button secondary" type="submit">${icon('plus')} Add rule</button></div>
