@@ -380,6 +380,7 @@ const Training = (() => {
       target_core_count: core.length,
       target_accessory_count: accessories.length,
       swap_capacity: swapCapacity,
+      suggested_accessories: accessories.map(entry => entry.name),
       exercise_pool: { core: core.map(entry => entry.name), accessories: accessoryPool }
     };
   }
@@ -400,14 +401,17 @@ const Training = (() => {
     };
   }
 
-  function demoWorkout(state) {
-    const { day, core, accessories } = workoutSelection(state);
+  function localWorkout(state, { day, core, accessories }) {
     const selected = [...core, ...accessories];
     return workoutFromPlan({
       title: `${day} · ${state.profile.goal}`,
       duration: Math.min(state.profile.minutes, selected.length * 15),
       exercises: selected.map(entry => demoExercise(entry, state))
     });
+  }
+
+  function demoWorkout(state) {
+    return localWorkout(state, workoutSelection(state));
   }
 
   function swapAlternatives(state, current, existing) {
@@ -450,23 +454,36 @@ const Training = (() => {
       'Core progression and accessories are separate tiers. Include every lift in exercise_pool.core exactly once, for target_core_count core lifts, and use them as progress benchmarks. Full Body normally rotates two or three of the named anchors; do not add unselected anchors as accessories. Check the last two recorded performances in core_lift_history, keeping comparable set and rep targets. If the most recent target was hit, consider another rep or a small increase using weight_increment; otherwise repeat the prior load.',
       'Fill target_accessory_count slots with distinct exercises from exercise_pool.accessories. Never use a name in last_workout_accessories_to_avoid or repeat it under an alias. A Full Body workout with anchors normally uses four or five fresh accessories so at least half the workout changes. Use familiar equipment and stable movement patterns in Structured Progression; vary patterns more in High Variety.',
       'Only return names in exercise_pool. Approved equipment: dumbbells with a bench as needed; pec deck or fly machine, lat pulldown, seated or chest-supported row machine, leg press, leg extension, incline chest press machine; bodyweight for core and support. Cable exercises are only for abs, triceps, or biceps and should be sparing. Prefer dumbbells and then approved machines. Forbid all other equipment and unusual or unlisted specialty machines. Keep the total selected exercises in each primary muscle at or below swap_capacity so an unused same-muscle replacement remains.',
+      'The core list plus suggested_accessories already meet the count, rotation, equipment, and swap rules. Use this selection as a starting point. On a retry, use those exact exercise names if they fit the user’s rules, then prescribe the sets, reps, and loads.',
       'Use pounds. For every dumbbell exercise the numeric weight is for one dumbbell (per hand when using two), never the combined weight. If you mention a dumbbell load in the rationale, label it per dumbbell, for example 35 lb per DB.',
       'Return strict JSON: {"title":string,"duration":minutes,"exercises":[{"name":string,"sets":integer,"reps":integer,"weight":number,"rationale":string}]}. Give a one-sentence rationale per exercise. If no suitable plan exists, return {"unavailable":true}.'
     ].join(' ');
 
-    // Reject repeats and off-list choices before a generated session can replace the current draft.
     for (let attempt = 0; attempt < 2; attempt++) {
-      const workout = workoutFromPlan(await fetchWorkoutPlan(state, key, context, instructions));
-      const entries = workout.exercises.map(exercise => findExercise(exercise.plan.name));
-      if (entries.length === core.length + accessories.length && new Set(entries).size === entries.length &&
-          core.every(entry => entries.includes(entry)) && entries.every(entry => core.includes(entry) || fresh.includes(entry)) &&
-          keepsSwapAvailable(entries, pool)) {
-        workout.exercises.forEach((exercise, index) => { exercise.plan.name = entries[index].name; });
-        return workout;
+      const plan = await fetchWorkoutPlan(state, key, context, instructions);
+      let workout;
+      try {
+        workout = workoutFromPlan(plan);
+      } catch (error) {
+        context.previous_selection_issue = error.message;
+        continue;
       }
-      context.previous_selection_issue = 'Include every listed core lift plus exactly target_accessory_count distinct fresh accessories from the approved pool. Leave a same-muscle swap for each exercise.';
+      const entries = workout.exercises.map(exercise => findExercise(exercise.plan.name));
+      if (entries.length !== core.length + accessories.length) {
+        context.previous_selection_issue = `Expected ${core.length} core lifts and ${accessories.length} accessories.`;
+      } else if (!core.every(entry => entries.includes(entry))) {
+        context.previous_selection_issue = 'Include every core lift in exercise_pool.core.';
+      } else if (!entries.every(entry => core.includes(entry) || fresh.includes(entry))) {
+        context.previous_selection_issue = 'Use only the approved, fresh accessory names in exercise_pool.accessories.';
+      } else if (new Set(entries).size !== entries.length || !keepsSwapAvailable(entries, pool)) {
+        context.previous_selection_issue = 'Choose distinct lifts and stay within the swap capacity for each muscle.';
+      } else {
+        workout.exercises.forEach((exercise, index) => { exercise.plan.name = entries[index].name; });
+        return { workout, usedLocalFallback: false };
+      }
     }
-    throw new Error('The AI did not return a workout that met the core count, accessory rotation, equipment, and swap requirements. Try generating again.');
+    // The local selection already passed the rotation, equipment, and swap checks before the request.
+    return { workout: localWorkout(state, selection), usedLocalFallback: true };
   }
 
   async function fetchWorkoutPlan(state, key, context, instructions) {

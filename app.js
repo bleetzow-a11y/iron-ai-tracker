@@ -390,9 +390,10 @@ async function generate() {
   buttons.forEach(button => { button.textContent = 'Generating…'; });
   try {
     const snapshot = state;
-    const workout = snapshot.settings.demo ? Training.demoWorkout(snapshot) : await Training.requestAI(snapshot, apiKey());
+    const { workout, usedLocalFallback } = snapshot.settings.demo ? { workout: Training.demoWorkout(snapshot) } :
+      await Training.requestAI(snapshot, apiKey());
     if (draft && JSON.stringify(draft) !== JSON.stringify(state.draft)) throw new Error('Your current workout changed while the request was running. Generate again when ready.');
-    const nextWorkoutFeedback = snapshot.settings.demo ? state.nextWorkoutFeedback :
+    const nextWorkoutFeedback = snapshot.settings.demo || usedLocalFallback ? state.nextWorkoutFeedback :
       state.nextWorkoutFeedback.filter(note => !snapshot.nextWorkoutFeedback.includes(note));
     if (commit({ ...state, draft: workout, nextWorkoutFeedback })) {
       renderQueuedFeedback();
@@ -401,7 +402,8 @@ async function generate() {
         renderWorkout();
         byId('workout').querySelector('.session-heading')?.scrollIntoView({ block: 'nearest' });
       }
-      notify('Workout generated.');
+      notify(usedLocalFallback ? 'The AI returned an invalid plan, so the app generated a local workout.' +
+        (nextWorkoutFeedback.length ? ' Your AI notes are still queued.' : '') : 'Workout generated.');
     }
   } catch (error) {
     notify(error.message);
