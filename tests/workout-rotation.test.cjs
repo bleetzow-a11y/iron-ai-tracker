@@ -77,6 +77,71 @@ test('Full Body keeps two or three rotating anchors and four or five fresh acces
   }
 });
 
+test('a saved count of eight overrides the session length, with or without anchors', () => {
+  const engine = training();
+  const state = profile(engine);
+  state.rules.push('Exercise count: 8');
+  let names = namesOf(engine.demoWorkout(state));
+  assert.equal(state.profile.minutes, 45);
+  assert.equal(names.length, 8);
+  assert.equal(names.filter(name => anchors.includes(name)).length, 3);
+  assert.ok(names.every(name => !recentAccessories.includes(name)));
+  assert.ok(names.every(name => engine.swapAlternatives(state, name, names).length > 0));
+
+  const withoutAnchors = engine.defaultState();
+  assert.equal(namesOf(engine.demoWorkout(withoutAnchors)).length, 3);
+  for (const rule of ['Include 8 exercises in every workout.', '8 excercises per session', 'Use a minimum of eight exercises.']) {
+    withoutAnchors.rules = [rule];
+    names = namesOf(engine.demoWorkout(withoutAnchors));
+    assert.equal(names.length, 8, rule);
+  }
+  withoutAnchors.rules = ['Use up to eight exercises.', 'Avoid 8 exercises that aggravate my shoulder.'];
+  assert.equal(namesOf(engine.demoWorkout(withoutAnchors)).length, 3);
+});
+
+test('invalid JSON and a three-exercise AI plan recover with all eight saved exercises', async () => {
+  const requests = [];
+  const engine = training(async (_url, request) => {
+    const { messages } = JSON.parse(request.body);
+    const context = JSON.parse(messages[1].content);
+    requests.push(context);
+    if (requests.length === 1) {
+      return {
+        ok: true,
+        async json() {
+          return { choices: [{ finish_reason: 'stop', message: { content: '{"title":' } }] };
+        }
+      };
+    }
+    const proposed = [...context.exercise_pool.core, ...context.suggested_accessories];
+    return modelResponse(requests.length === 2 ? proposed.slice(0, 3) : proposed);
+  });
+  const state = profile(engine);
+  state.rules.push('Always include exactly 8 exercises per workout.');
+  const recovered = await engine.requestAI(state, 'test-key');
+  assert.equal(recovered.usedLocalFallback, true);
+  assert.equal(recovered.workout.exercises.length, 8);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].target_exercise_count, 8);
+  assert.equal(requests[0].target_core_count, 3);
+  assert.equal(requests[0].target_accessory_count, 5);
+  assert.match(requests[1].previous_selection_issue, /valid workout JSON/);
+
+  const next = await engine.requestAI(state, 'test-key');
+  assert.equal(next.usedLocalFallback, false);
+  assert.equal(next.workout.exercises.length, 8);
+  assert.equal(requests.length, 3);
+});
+
+test('an explicit count reports a constraint conflict instead of saving a shorter workout', async () => {
+  const engine = training(() => assert.fail('an infeasible count should not call OpenAI'));
+  const state = engine.defaultState();
+  state.profile = { ...state.profile, equipment: ['Machines'], split: 'Upper/Lower', splitIndex: 1 };
+  state.rules = ['Exercise count: 8'];
+  assert.throws(() => engine.demoWorkout(state), /rule calls for 8 exercises.*too few eligible options/);
+  await assert.rejects(engine.requestAI(state, 'test-key'), /rule calls for 8 exercises.*too few eligible options/);
+});
+
 test('AI receives compact anchor history and retries a workout that repeats an accessory', async () => {
   const requests = [];
   const engine = training(async (_url, request) => {
