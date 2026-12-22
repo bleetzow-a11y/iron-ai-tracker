@@ -92,7 +92,9 @@ test('AI receives compact anchor history and retries a workout that repeats an a
   });
   const state = profile(engine);
   const valid = namesOf(engine.demoWorkout(state));
-  assert.deepEqual(namesOf(await engine.requestAI(state, 'test-key')), valid);
+  const result = await engine.requestAI(state, 'test-key');
+  assert.equal(result.usedLocalFallback, false);
+  assert.deepEqual(namesOf(result.workout), valid);
   assert.equal(requests.length, 2);
   const { context, instructions } = requests[0];
   assert.deepEqual(Object.keys(context.core_lift_history), anchors);
@@ -104,15 +106,18 @@ test('AI receives compact anchor history and retries a workout that repeats an a
   assert.equal(context.target_core_count, 3);
   assert.equal(context.target_accessory_count, 4);
   assert.equal(context.exercise_pool.core.length, 3);
+  assert.deepEqual([...context.exercise_pool.core, ...context.suggested_accessories], valid);
   assert.ok(Object.values(context.exercise_pool.accessories).flat().every(name => !recentAccessories.includes(name) && !anchors.includes(name)));
   assert.ok(!JSON.stringify(context).includes('Private session comments'));
   assert.equal('recent' in context, false);
   assert.match(instructions, /per dumbbell/);
-  assert.ok(requests[1].context.previous_selection_issue);
+  assert.match(requests[1].context.previous_selection_issue, /approved, fresh accessory names/);
 });
 
-test('legacy gear and permanent rules cannot bypass the equipment whitelist or swap muscle', async () => {
+test('two off-list AI plans recover with the validated local selection and preserve queued notes', async () => {
+  let requests = 0;
   const engine = training(async (_url, request) => {
+    requests += 1;
     const body = JSON.parse(request.body);
     const context = JSON.parse(body.messages[1].content);
     const listed = [...context.exercise_pool.core, ...Object.values(context.exercise_pool.accessories).flat()];
@@ -120,6 +125,8 @@ test('legacy gear and permanent rules cannot bypass the equipment whitelist or s
     return modelResponse([...names.slice(0, -1), 'Machine Shoulder Press']);
   });
   const state = profile(engine);
+  const queued = { exercise: 'Dumbbell Curl', reason: 'Prefer a supported arm position.' };
+  state.nextWorkoutFeedback.push(queued);
   state.rules.push('Progression lifts: Cable Seated Row, Barbell Bench Press');
   const workout = engine.demoWorkout(state);
   const names = namesOf(workout);
@@ -134,5 +141,22 @@ test('legacy gear and permanent rules cannot bypass the equipment whitelist or s
   const biceps = engine.swapAlternatives(state, 'Dumbbell Curl', ['Dumbbell Curl']);
   assert.ok(biceps.some(({ entry }) => entry.name === 'Cable Curl'));
   assert.ok(biceps.findIndex(({ entry }) => entry.name === 'Cable Curl') > biceps.findIndex(({ entry }) => entry.name === 'Dumbbell Hammer Curl'));
-  await assert.rejects(engine.requestAI(state, 'test-key'), /equipment, and swap requirements/);
+  const recovered = await engine.requestAI(state, 'test-key');
+  assert.equal(requests, 2);
+  assert.equal(recovered.usedLocalFallback, true);
+  assert.deepEqual(namesOf(recovered.workout), names);
+  assert.equal(state.nextWorkoutFeedback[0], queued);
+});
+
+test('OpenAI errors and explicit constraint conflicts keep their messages', async () => {
+  const rateLimited = training(async () => ({ ok: false, status: 429 }));
+  await assert.rejects(rateLimited.requestAI(profile(rateLimited), 'test-key'), /rate or quota limit/);
+
+  const unavailable = training(async () => ({
+    ok: true,
+    async json() {
+      return { choices: [{ finish_reason: 'stop', message: { content: '{"unavailable":true}' } }] };
+    }
+  }));
+  await assert.rejects(unavailable.requestAI(profile(unavailable), 'test-key'), /No suitable plan matched/);
 });

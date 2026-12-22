@@ -32,6 +32,8 @@ To use OpenAI, add your API key under **Settings**, choose a model, turn off **D
 
 Workout requests send your profile, rules, the last two recorded performances of each named core lift (date, heaviest weight, reps, and whether the target was met), and just the accessory names from the last two workouts. They also send the core and accessory counts and approved exercise options. Local swaps work in either mode without an API request. To send context with the next AI-generated workout, use **Add a reason for future workouts** in the swap dialog. Your next-workout note stays queued through offline sessions and failed requests. Review or remove it under **Profile & Rules**. Full workout logs and session notes stay in localStorage.
 
+If OpenAI returns two invalid plans, the app generates a local workout that meets the same exercise rotation, equipment, and swap requirements. The local planner applies recognized profile rules and keeps one-time notes queued for the next AI workout.
+
 After the service worker caches the app, Demo Mode, set logging, progress charts, saved preferences, and backups work offline. The app loads Chart.js from the CDN and includes the same version in its offline cache. Your records are specific to the browser profile and site origin. Export a backup before clearing site data or switching devices.
 
 ## Project structure

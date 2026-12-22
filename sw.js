@@ -1,7 +1,7 @@
 /* Only public app assets are cached. OpenAI requests and user data never enter Cache Storage. */
 const scope = self.registration.scope;
 const cachePrefix = `iron-ai-shell:${scope}:`;
-const cacheName = `${cachePrefix}v12`;
+const cacheName = `${cachePrefix}v13`;
 const shell = new URL('./index.html', scope).href;
 const assets = [
   './index.html', './styles.css', './workouts.js', './app.js', './manifest.json',
