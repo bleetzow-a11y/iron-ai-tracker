@@ -24,6 +24,8 @@ To develop locally, run `python3 -m http.server 8000` from the project directory
 
 In **Profile & Rules**, add a rule such as `Progression lifts: Dumbbell Bench Press, Lat Pulldown, Dumbbell Curl, Dumbbell Squat` and list your own lifts by name. With at least two eligible anchors, Full Body workouts rotate two or three of them and add four or five accessories. Accessories from the last two logged workouts are excluded from generation. **Structured Progression** favors familiar movement patterns, while **High Variety** favors changing patterns.
 
+A rule such as `Exercise count: 8` or “Include 8 exercises in every workout” sets the workout size in AI and Demo mode. An eight-exercise Full Body workout using the anchor rotation needs three eligible core lifts and five fresh accessories. If the selected equipment, split, and rotation cannot fill the requested count, the app reports the conflict.
+
 Workouts and swaps use dumbbells, bodyweight, and approved machines (pec deck, lat pulldown, seated or chest-supported row, leg press, leg extension, and incline chest press). Cables are limited to abs, triceps, and biceps. Select the equipment you have under **Profile & Rules**. New workouts leave at least one unused swap for the same primary muscle, and dumbbell weights are marked **per DB**. If there are too few distinct exercises to meet the rotation and swap rules, generation reports the conflict.
 
 ## OpenAI and offline use
