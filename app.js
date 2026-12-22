@@ -105,18 +105,19 @@ function weightOptions(plan, selected) {
 
 function exerciseCard(exercise) {
   const { plan, actual, id } = exercise;
+  const perDumbbell = Training.isDumbbell(plan.name);
   return `<article class="card exercise" data-exercise="${escapeHTML(id)}">
     <div class="exercise-top">
       <div class="exercise-mark">${icon('dumbbell')}</div>
       <div class="exercise-title"><h3>${escapeHTML(plan.name)}</h3>
-      <p class="exercise-target">Target <strong>${plan.sets} × ${plan.reps}</strong> · <strong>${plan.weight ? pretty(plan.weight) + ' lb' : 'No added weight'}</strong></p></div>
+      <p class="exercise-target">Target <strong>${plan.sets} × ${plan.reps}</strong> · <strong>${plan.weight ? pretty(plan.weight) + (perDumbbell ? ' lb per DB' : ' lb') : 'No added weight'}</strong></p></div>
       <button class="button ghost swap" type="button" data-action="swap" aria-label="Swap ${escapeHTML(plan.name)} or report an issue" ${busy ? 'disabled' : ''}>${icon('arrows')} Swap</button>
     </div>
     <p class="rationale">${icon('bolt')}${escapeHTML(plan.rationale)}</p>
-    <div class="set-grid set-head" aria-hidden="true"><span>Set</span><span>Weight (lb)</span><span>Reps</span><span>Done</span><span></span></div>
+    <div class="set-grid set-head" aria-hidden="true"><span>Set</span><span>Weight (lb)${perDumbbell ? ' <small class="weight-unit">per DB</small>' : ''}</span><span>Reps</span><span>Done</span><span></span></div>
     ${actual.map((set, index) => `<div class="set-grid set-row${set.done ? ' done' : ''}" data-set="${index}">
       <span class="set-number">${String(index + 1).padStart(2, '0')}</span>
-      <select data-field="weight" aria-label="${escapeHTML(plan.name)} set ${index + 1} weight in pounds">${weightOptions(plan.weight, set.weight)}</select>
+      <select data-field="weight" aria-label="${escapeHTML(plan.name)} set ${index + 1} weight in pounds${perDumbbell ? ' per dumbbell' : ''}">${weightOptions(plan.weight, set.weight)}</select>
       <select data-field="reps" aria-label="${escapeHTML(plan.name)} set ${index + 1} reps">${options(Array.from({ length: Training.maxReps }, (_, item) => item + 1), set.reps)}</select>
       <label class="check-control"><input type="checkbox" data-field="done" aria-label="Mark ${escapeHTML(plan.name)} set ${index + 1} done"${set.done ? ' checked' : ''}><span class="check-visual">${icon('check')}</span></label>
       <button class="icon-button" type="button" data-action="remove-set" aria-label="Remove set ${index + 1}" ${actual.length === 1 ? 'disabled' : ''}>${icon('x')}</button>
@@ -204,7 +205,7 @@ function renderProfile() {
         </div>
         <p class="field-label">Available equipment</p>
         <div class="field-checks">${Training.equipment.map(item => `<label><input type="checkbox" name="equipment" value="${item}" ${profile.equipment.includes(item) ? 'checked' : ''}>${item}</label>`).join('')}</div>
-        <p class="field-help">Machines includes pec deck, lat pulldown, seated row, leg press, leg extension, and incline chest press. Cable work favors abs, triceps, and biceps.</p>
+        <p class="field-help">Approved machines include pec deck, lat pulldown, seated or chest-supported row, leg press, leg extension, and incline chest press. Cables are reserved for abs, triceps, and biceps.</p>
         <button type="submit" class="button primary">Save preferences</button>
       </form>
     </section>
