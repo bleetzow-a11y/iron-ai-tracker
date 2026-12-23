@@ -56,6 +56,7 @@ let finishResult = '';
 let installPrompt;
 let toastTimer;
 let keyVisible = false;
+let developerTest = { enabled: false, lift: 'Dumbbell Bench Press', sets: 3, reps: 8, weight: 135, completedSets: 2, lastCompletedReps: 7 };
 const dialog = byId('swap-dialog');
 dialog.setAttribute('aria-labelledby', 'swap-heading');
 
@@ -279,6 +280,23 @@ function renderSettings() {
           <input id="import-file" type="file" accept=".json,application/json" hidden>
         </div>
       </section>
+<section class="card page-card developer-test">
+        <h2>Developer mode · missed core lift</h2>
+        <p>Generate a temporary missed-lift scenario to test accessory recommendations. The simulated workout is sent only with the AI request and is never saved to History, your current workout, or backups.</p>
+        <form id="developer-test-form" class="stack">
+          <label class="toggle-label"><input type="checkbox" name="enabled"${developerTest.enabled ? ' checked' : ''}> Enable simulated missed lift for the next generation</label>
+          <div class="field-grid">
+            <div><label for="test-lift">Core / progression lift</label><input id="test-lift" name="lift" maxlength="90" required value="${escapeHTML(developerTest.lift)}"></div>
+            <div><label for="test-weight">Target weight (lb)</label><input id="test-weight" name="weight" type="number" min="0" max="2000" step="2.5" required value="${developerTest.weight}"></div>
+            <div><label for="test-sets">Target sets</label><input id="test-sets" name="sets" type="number" min="1" max="${Training.maxSets}" required value="${developerTest.sets}"></div>
+            <div><label for="test-reps">Target reps per set</label><input id="test-reps" name="reps" type="number" min="1" max="${Training.maxReps}" required value="${developerTest.reps}"></div>
+            <div><label for="test-completed">Sets completed</label><input id="test-completed" name="completedSets" type="number" min="1" max="${developerTest.sets}" required value="${developerTest.completedSets}"></div>
+            <div><label for="test-last-reps">Reps on last completed set</label><input id="test-last-reps" name="lastCompletedReps" type="number" min="1" max="${developerTest.reps}" required value="${developerTest.lastCompletedReps}"></div>
+          </div>
+          <p class="field-help">Example: target 3 × 8 at 135 lb, complete 2 sets with the last completed set at 7 reps to simulate an incomplete target.</p>
+          <div><button class="button secondary" type="submit">Save test setup</button></div>
+        </form>
+      </section>
       <section class="card page-card">
         <h2>Install app</h2>
         <p>${window.matchMedia('(display-mode: standalone)').matches ? 'Iron AI is open as an installed app.' : 'Use your browser’s Install or Add to Home Screen option.'}</p>
@@ -390,8 +408,31 @@ function working(value) {
   document.querySelectorAll('[data-workout-count], [data-action="generate"], [data-action="swap"], [data-action="finish"], [data-action="import"], [data-action="remove-feedback"]').forEach(control => { control.disabled = value; });
 }
 
+function simulatedMiss(test) {
+  const actual = Array.from({ length: test.sets }, (_, index) => ({
+    weight: test.weight,
+    reps: index === test.completedSets - 1 ? test.lastCompletedReps : test.reps,
+    done: index < test.completedSets
+  }));
+  return {
+    id: 'developer-test-missed-core-lift',
+    title: 'DEVELOPER TEST · simulated missed lift',
+    notes: '', source: 'demo', date: new Date().toISOString(),
+    exercises: [{
+      id: 'developer-test-exercise',
+      plan: { name: test.lift, sets: test.sets, reps: test.reps, weight: test.weight,
+        rationale: 'Temporary developer test data; not a real workout.' },
+      actual
+    }]
+  };
+}
+
 async function generate() {
   if (busy) return;
+  if (developerTest.enabled && state.settings.demo) {
+    notify('Turn off Demo / Offline Mode in Settings to test AI missed-lift support.');
+    return;
+  }
   const draft = state.draft;
   const hasEdits = draft?.exercises.some(({ plan, actual }) => actual.length !== plan.sets ||
     actual.some(set => set.done || set.weight !== plan.weight || set.reps !== plan.reps));
@@ -403,8 +444,13 @@ async function generate() {
   buttons.forEach(button => { button.textContent = 'Generating…'; });
   try {
     const snapshot = state;
+    const requestState = developerTest.enabled ? {
+      ...snapshot,
+      rules: snapshot.rules.concat('Core lifts: ' + developerTest.lift),
+      history: [simulatedMiss(developerTest), ...snapshot.history]
+    } : snapshot;
     const workout = snapshot.settings.demo ? Training.demoWorkout(snapshot) :
-      await Training.requestAI(snapshot, apiKey());
+      await Training.requestAI(requestState, apiKey());
     if (draft && JSON.stringify(draft) !== JSON.stringify(state.draft)) throw new Error('Your current workout changed while the request was running. Generate again when ready.');
     const nextWorkoutFeedback = workout.source === 'ai' ?
       state.nextWorkoutFeedback.filter(note => !snapshot.nextWorkoutFeedback.includes(note)) : state.nextWorkoutFeedback;
@@ -667,6 +713,26 @@ document.addEventListener('submit', event => {
         notify('Rule saved.');
       }
     } catch (error) { notify(error.message); }
+  }
+  if (form.id === 'developer-test-form') {
+    const lift = String(values.get('lift') ?? '').trim();
+    const test = {
+      enabled: values.has('enabled'), lift,
+      weight: Number(values.get('weight')), sets: Number(values.get('sets')),
+      reps: Number(values.get('reps')), completedSets: Number(values.get('completedSets')),
+      lastCompletedReps: Number(values.get('lastCompletedReps'))
+    };
+    if (!lift || lift.length > 90 || !Number.isFinite(test.weight) || test.weight < 0 || test.weight > 2000 ||
+        !Number.isInteger(test.sets) || test.sets < 1 || test.sets > Training.maxSets ||
+        !Number.isInteger(test.reps) || test.reps < 1 || test.reps > Training.maxReps ||
+        !Number.isInteger(test.completedSets) || test.completedSets < 1 || test.completedSets > test.sets ||
+        !Number.isInteger(test.lastCompletedReps) || test.lastCompletedReps < 1 || test.lastCompletedReps > test.reps) {
+      notify('Check the simulated lift values and keep them within the displayed ranges.');
+      return;
+    }
+    developerTest = test;
+    renderSettings();
+    notify(test.enabled ? 'Developer test scenario enabled for workout generation.' : 'Developer test scenario saved but disabled.');
   }
   if (form.id === 'settings-form') {
     const key = values.get('key').trim();
