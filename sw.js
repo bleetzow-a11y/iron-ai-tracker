@@ -1,10 +1,10 @@
 /* Only public app assets are cached. OpenAI requests and user data never enter Cache Storage. */
 const scope = self.registration.scope;
 const cachePrefix = `iron-ai-shell:${scope}:`;
-const cacheName = `${cachePrefix}v16`;
+const cacheName = `${cachePrefix}v17`;
 const shell = new URL('./index.html', scope).href;
 const assets = [
-  './index.html', './styles.css', './workouts.js', './app.js', './manifest.json',
+  './index.html', './styles.css', './workouts.js', './app.js', './running-data.js', './running.js', './manifest.json',
   './assets/training-hero.webp', './assets/icon-192.png', './assets/icon-512.png', './assets/icon-maskable.png',
   './assets/fonts/barlow-condensed-700.woff2', './assets/fonts/dm-sans.woff2',
   './assets/vendor/chart.umd.min.js'
@@ -38,7 +38,9 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET') return;
-  const isNavigation = request.mode === 'navigate' && request.url.startsWith(scope);
+  const url = new URL(request.url);
+  // Hash navigation belongs to the app shell; real helper HTML pages retain their own response.
+  const isNavigation = request.mode === 'navigate' && [scope, shell].includes(url.origin + url.pathname);
   if (!isNavigation && !assets.includes(request.url) && !libraries.includes(request.url)) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
@@ -49,3 +51,4 @@ self.addEventListener('fetch', event => {
     return response;
   })());
 });
+
