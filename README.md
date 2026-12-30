@@ -1,6 +1,14 @@
 # Iron AI Strength Tracker
 
-Iron AI is a mobile-first workout planner and log. It runs as a static Progressive Web App with vanilla JavaScript, Tailwind CSS, and Chart.js. There is no build step or server-side storage.
+Iron AI is a mobile-first workout planner and log. Its static Progressive Web App uses vanilla JavaScript, CSS, and Chart.js. Strength history stays on the device. The optional Google Health integration uses a separate private sync service.
+
+## Running history
+
+**Running** shows a selected run's pace, heart rate, and elevation together on one chart. Drag the time slider, use its arrow keys, or tap the chart to see readings at that point. Summary cards show distance, active time, average pace/HR, and total climb when supplied by Google.
+
+Connect Google Health for automatic history imports and 15-minute background syncing after your watch uploads its data. Deploy and configure the private service using the [Google Health sync setup guide](health-sync/README.md), enter its URL in **Running → Connection settings**, and choose **Connect Google Health**. Keep the Google Client secret in the private service. This requires an actual Cloudflare account, a D1 database, Google credentials, and a registered callback URL; publishing the frontend alone does not activate Google sync.
+
+You can also use **Import TCX** to view a saved run immediately. The import stays on this device and discards GPS coordinates. Missing sensor data is identified, and no map or running suggestions are included. Running history is stored separately from strength backups and is never sent with AI workout requests.
 
 ## Deploy to GitHub Pages
 
@@ -44,3 +52,4 @@ After the service worker caches the app, Demo Mode, set logging, progress charts
 - `workouts.js` handles the local workout catalog, API requests, and data validation.
 - `app.js` handles the views, session controls, charting, and local storage.
 - `manifest.json` and `sw.js` provide installation metadata and offline caching. Bump the cache version in `sw.js` when changing cached files, and update its asset list if paths change.
+

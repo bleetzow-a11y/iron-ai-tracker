@@ -4,6 +4,7 @@
 const dataKey = 'iron-ai-tracker.v1';
 const apiKeyName = 'iron-ai-tracker.openai-key';
 const iconPaths = {
+  running: '<circle cx="15" cy="4" r="2"/><path d="m12 8 4 4 4 1M8 10l4-2-2 7 4 3v4M10 15l-4 5H2"/>',
   dumbbell: '<path d="M6 7v10m3-12v14m6-14v14m3-12v10M9 12h6M3 10v4m18-4v4"/>',
   chart: '<path d="M3 3v17h18M7 14l4-4 4 2 5-6m-4 0h4v4"/>',
   user: '<circle cx="12" cy="8" r="3.5"/><path d="M4.5 20v-1.5a4 4 0 0 1 4-4h7a4 4 0 0 1 4 4V20"/>',
@@ -382,12 +383,13 @@ function renderChart() {
   });
 }
 
-const renderers = { workout: renderWorkout, history: renderHistory, profile: renderProfile, settings: renderSettings };
+const renderers = { workout: renderWorkout, history: renderHistory, running: () => { void RunningPage.mount(); }, profile: renderProfile, settings: renderSettings };
 
 function navigate() {
-  const requested = location.hash.slice(1);
+  const requested = location.hash.slice(1).split('?')[0];
   const tab = Object.hasOwn(renderers, requested) ? requested : 'workout';
   if (tab !== activeTab) window.scrollTo(0, 0);
+  if (activeTab === 'running' && tab !== 'running') RunningPage.unmount();
   if (activeTab === 'history' && tab !== 'history') {
     chart?.destroy();
     chart = null;
@@ -773,6 +775,7 @@ if (!window.Chart) {
   const fallbackChart = document.createElement('script');
   fallbackChart.src = './assets/vendor/chart.umd.min.js';
   fallbackChart.addEventListener('load', () => {
+    window.dispatchEvent(new Event('iron-chart-ready'));
     if (activeTab === 'history' && byId('progress-chart')) renderChart();
   });
   document.head.append(fallbackChart);
@@ -780,3 +783,4 @@ if (!window.Chart) {
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(error => console.warn('Offline setup could not start:', error));
 }
+

@@ -1,0 +1,14 @@
+name = "iron-ai-health"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+
+[vars]
+APP_URL = "https://bleetzow-a11y.github.io/iron-ai-tracker/"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "iron-ai-health"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+[triggers]
+crons = ["*/15 * * * *"]
