@@ -53,3 +53,15 @@ After the service worker caches the app, Demo Mode, set logging, progress charts
 - `app.js` handles the views, session controls, charting, and local storage.
 - `manifest.json` and `sw.js` provide installation metadata and offline caching. Bump the cache version in `sw.js` when changing cached files, and update its asset list if paths change.
 
+
+## Automated verification
+
+[Verify Iron AI](https://github.com/bleetzow-a11y/iron-ai-tracker/actions/workflows/verify.yml) runs on pushes to `main`, pull requests, and manual dispatch. It runs the Node tests, syntax checks, and a check that the dashboard Worker bundle matches its source. A separate Chromium job exercises TCX import, run selection, the combined chart, slider and chart tapping, browser persistence, phone layout, missing sensors, and strength navigation. Its `running-browser-checks` artifact contains screenshots made with synthetic data only. No Google Health credentials or personal workouts are used in CI.
+
+Run the data and sync checks locally with:
+
+```sh
+node --test tests/*.test.cjs tests/*.test.mjs
+```
+
+For the browser checks, install Python Playwright 1.62.0 and its Chromium browser, then run `python tests/browser-smoke.py`. Live Google authorization and scheduled syncing still require the configured Cloudflare service and the owner's Google consent.
