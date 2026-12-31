@@ -6,7 +6,7 @@ The existing GitHub Pages app remains the frontend. This private Cloudflare Work
 
 1. Create a [Cloudflare account](https://dash.cloudflare.com/sign-up). In **Workers & Pages**, create a Worker named `iron-ai-health` using the simple Hello World/start-from-code option. Record its HTTPS `workers.dev` URL. This is your **sync service URL**.
 2. Open the Worker's code editor. Replace the starter module with the full contents of [`worker.bundle.mjs`](worker.bundle.mjs), then deploy it. This generated file contains everything the service needs; no npm install is required for the dashboard method. If the dashboard offers a Git-only workflow, use the CLI alternative below with this repository.
-3. In Cloudflare **D1**, create a database named `iron-ai-health`. Open its SQL console and run [`schema.sql`](schema.sql). In your Worker, add a **D1 database binding**, name the binding exactly `DB`, and select this database.
+3. In Cloudflare **D1**, create a database named `iron-ai-health`. Open its **Console**, paste the complete contents of [`schema.sql`](schema.sql), and select **Execute/Run**. Confirm that these six tables exist: `accounts`, `runs`, `run_exports`, `oauth_states`, `tickets`, and `sessions`. In your Worker, add a **D1 database binding**, name the binding exactly `DB`, and select this same database. Attaching an empty database does not create the tables automatically. The schema uses `CREATE TABLE IF NOT EXISTS` and does not delete existing records.
 4. Under the Worker's **Settings → Variables and Secrets**, configure:
 
    | Name | Type | Value |

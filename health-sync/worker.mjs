@@ -7,7 +7,7 @@ const LOCATION = 'https://www.googleapis.com/auth/googlehealth.location.readonly
 const SCOPES = ['openid', 'email', ACTIVITY, METRICS, LOCATION];
 const now = () => Date.now();
 const enc = new TextEncoder();
-class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
+class HttpError extends Error { constructor(status, message, code='REQUEST_FAILED') { super(message); this.status = status; this.code = code; } }
 const statement = (env, sql, ...args) => env.DB.prepare(sql).bind(...args);
 const all = async (env, sql, ...args) => (await statement(env, sql, ...args).all()).results;
 const first = (env, sql, ...args) => statement(env, sql, ...args).first();
@@ -18,13 +18,24 @@ const random = () => base64(crypto.getRandomValues(new Uint8Array(32)));
 const hash = async value => base64(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(value))));
 function json(value, status = 200) { return Response.json(value, {status, headers:{'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'}}); }
 function app(env) {
-  const url = new URL(env.APP_URL);
+  let url;
+  try { url = new URL(env.APP_URL); }
+  catch { throw new HttpError(503, 'Set APP_URL to your full Iron AI website URL in the Worker settings.', 'APP_URL_INVALID'); }
   if (url.protocol !== 'https:' && !['localhost','127.0.0.1'].includes(url.hostname)) throw new HttpError(503, 'Configure an HTTPS APP_URL.');
   return url;
 }
 function configured(env) {
-  if (!env.DB || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.TOKEN_ENCRYPTION_KEY || !env.ALLOWED_GOOGLE_EMAIL) throw new HttpError(503, 'Complete the Google Health sync service configuration first.');
+  if (!env.DB || typeof env.DB.prepare !== 'function' || typeof env.DB.batch !== 'function') throw new HttpError(503, 'Attach your D1 database under Worker Bindings with the exact name DB. A text variable named DB does not connect the database.', 'DB_BINDING_MISSING');
+  const missing=['APP_URL','GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','TOKEN_ENCRYPTION_KEY','ALLOWED_GOOGLE_EMAIL'].filter(name=>typeof env[name]!=='string'||!env[name].trim());
+  if (missing.length) throw new HttpError(503, 'Add these Worker variables or secrets, then deploy: '+missing.join(', ')+'.', 'CONFIG_MISSING');
   app(env);
+}
+function serviceError(error) {
+  if(error instanceof HttpError)return error;
+  const detail=[error?.message,error?.cause?.message].filter(value=>typeof value==='string').join(' ');
+  if(/no such table:\s*["`\[]?(?:accounts|runs|run_exports|oauth_states|tickets|sessions)\b/i.test(detail))return new HttpError(503,'The D1 database tables have not been created. Open the database attached as DB, run health-sync/schema.sql in its Console, then retry Connect Google Health.','DB_SCHEMA_MISSING');
+  if(/no such column:|has no column named/i.test(detail))return new HttpError(503,'The D1 database schema does not match this Worker version. Compare the database with the current health-sync/schema.sql before retrying.','DB_SCHEMA_MISMATCH');
+  return new HttpError(500,'The sync service could not complete this request. Check the Worker logs for SYNC_SERVICE_ERROR.','SYNC_SERVICE_ERROR');
 }
 function originCheck(request, env) {
   const origin = request.headers.get('Origin');
@@ -293,7 +304,12 @@ async function handle(request,env,ctx) {
 export default {
   async fetch(request,env,ctx) {
     let response;
-    try{response=await handle(request,env,ctx);}catch(error){response=json({message:error instanceof HttpError?error.message:'The sync service could not complete this request.'},error instanceof HttpError?error.status:500);}
+    try{response=await handle(request,env,ctx);}catch(error){
+      const safe=serviceError(error);
+      // Log only known public messages and a code; never request headers, bodies, provider responses, or credentials.
+      if(safe.status>=500)console.error('Iron AI sync service error',{code:safe.code,message:safe.message});
+      response=json({message:safe.message,code:safe.code},safe.status);
+    }
     const headers=new Headers(response.headers);
     headers.set('Cache-Control','no-store');headers.set('Referrer-Policy','no-referrer');headers.set('X-Content-Type-Options','nosniff');
     try{if(request.headers.get('Origin')===app(env).origin){headers.set('Access-Control-Allow-Origin',app(env).origin);headers.set('Vary','Origin');headers.set('Access-Control-Allow-Methods','GET, POST, OPTIONS');headers.set('Access-Control-Allow-Headers','Authorization, Content-Type');headers.set('Access-Control-Max-Age','600');}}catch{}

@@ -36,6 +36,22 @@ test('private endpoints require a valid session and exact allowed origin',async 
   const response=await s.call('/api/status',{token});assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'no-store');assert.equal(response.headers.get('Access-Control-Allow-Origin'),origin);
   assert.equal((await s.call('/api/sync',{method:'POST',data:{},token,requestOrigin:null})).status,403);
 });
+test('an attached but uninitialized D1 database explains how to create its tables',async t=>{
+  const s=setup(t);t.mock.method(console,'error',()=>{});
+  s.db.exec('DROP TABLE oauth_states');
+  const response=await s.call('/auth/start',{method:'POST',data:{challenge:'C'.repeat(43)}});
+  assert.equal(response.status,503);const data=await response.json();assert.equal(data.code,'DB_SCHEMA_MISSING');assert.match(data.message,/schema\.sql/);assert(!JSON.stringify(data).includes(s.env.GOOGLE_CLIENT_SECRET));
+});
+test('a text variable named DB is distinguished from a real D1 binding',async t=>{
+  const s=setup(t);t.mock.method(console,'error',()=>{});s.env.DB='database-name';
+  const response=await s.call('/auth/start',{method:'POST',data:{challenge:'C'.repeat(43)}});
+  assert.equal(response.status,503);assert.equal((await response.json()).code,'DB_BINDING_MISSING');
+});
+test('missing app configuration is reported without returning any configured values',async t=>{
+  const s=setup(t);t.mock.method(console,'error',()=>{});delete s.env.APP_URL;
+  const response=await s.call('/auth/start',{method:'POST',data:{challenge:'C'.repeat(43)}});const data=await response.json();
+  assert.equal(response.status,503);assert.equal(data.code,'CONFIG_MISSING');assert.match(data.message,/APP_URL/);assert(!JSON.stringify(data).includes(s.env.GOOGLE_CLIENT_SECRET));
+});
 test('account-scoped history and details never expose another account',async t=>{
   const s=setup(t),token=await account(s);await account(s,'other','B'.repeat(43));
   s.db.prepare('INSERT INTO runs(account_id,id,start_time,civil_date,version,summary_json) VALUES(?,?,?,?,?,?)').run('other','999','2026-01-01T12:00:00Z','2026-01-01','1',JSON.stringify({id:'999',name:'Other account run'}));
